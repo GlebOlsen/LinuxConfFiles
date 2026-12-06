@@ -1,0 +1,3 @@
+progressbar:not(.error) > trough > progress {
+  background-color: #b3ff00;
+}

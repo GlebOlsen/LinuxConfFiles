@@ -1,0 +1,75 @@
+font-family = Cartograph CF
+font-style = Regular
+font-size = 12
+
+background = #000000
+foreground = #d4e8c8
+background-opacity = 0.8
+selection-background = #228b22
+selection-foreground = #f0ffe8
+
+cursor-color = #b3ff00
+cursor-text = #000000
+cursor-style = block
+cursor-style-blink = true
+
+palette = 0=#0c0c0c
+palette = 1=#e0524a
+palette = 2=#3fbf3f
+palette = 3=#d7b23c
+palette = 4=#4a9fd8
+palette = 5=#b678c8
+palette = 6=#3fbfa0
+palette = 7=#c8d8c0
+palette = 8=#4a5e4a
+palette = 9=#ff6e64
+palette = 10=#b3ff00
+palette = 11=#ffd75f
+palette = 12=#6fc3ff
+palette = 13=#d79ae8
+palette = 14=#5fe8c8
+palette = 15=#f0fff0
+
+window-padding-x = 0
+window-padding-y = 0
+window-padding-balance = equal
+window-decoration = server
+gtk-titlebar = false
+window-theme = dark
+resize-overlay = never
+
+shell-integration-features = no-cursor,ssh-env
+
+mouse-hide-while-typing = true
+scrollbar = never
+gtk-custom-css = gtk.css
+
+window-show-tab-bar = never
+right-click-action = ignore
+app-notifications = false
+
+keybind = clear
+keybind = ctrl+shift+c=copy_to_clipboard:mixed
+keybind = ctrl+insert=copy_to_clipboard:mixed
+keybind = copy=copy_to_clipboard:mixed
+keybind = ctrl+shift+v=paste_from_clipboard
+keybind = paste=paste_from_clipboard
+keybind = shift+insert=paste_from_selection
+keybind = ctrl+shift+a=select_all
+keybind = shift+arrow_up=adjust_selection:up
+keybind = shift+arrow_down=adjust_selection:down
+keybind = shift+arrow_left=adjust_selection:left
+keybind = shift+arrow_right=adjust_selection:right
+keybind = ctrl+shift+f=start_search
+keybind = escape=end_search
+keybind = ctrl+==increase_font_size:1
+keybind = ctrl++=increase_font_size:1
+keybind = ctrl+-=decrease_font_size:1
+keybind = ctrl+0=reset_font_size
+keybind = shift+page_up=scroll_page_up
+keybind = shift+page_down=scroll_page_down
+keybind = shift+home=scroll_to_top
+keybind = shift+end=scroll_to_bottom
+keybind = ctrl+shift+arrow_up=jump_to_prompt:-1
+keybind = ctrl+shift+arrow_down=jump_to_prompt:1
+keybind = ctrl+shift+,=reload_config
