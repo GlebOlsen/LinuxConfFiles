@@ -26,7 +26,7 @@ end
 opt.number = true
 opt.relativenumber = true
 opt.cursorline = true
--- opt.scrolloff = 8
+opt.cursorlineopt = 'number'
 opt.sidescrolloff = 8
 opt.termguicolors = true
 opt.showtabline = 0
@@ -44,6 +44,7 @@ opt.autocomplete = true
 opt.completeopt = { 'menu', 'fuzzy' }
 opt.pumheight = 12
 opt.pummaxwidth = 40
+opt.pumborder = 'single'
 
 opt.wildmode = 'longest:full,full'
 opt.wildoptions = { 'pum', 'fuzzy' }
@@ -56,31 +57,31 @@ vim.g.netrw_bufsettings = 'noma nomod nu rnu nobl nowrap ro'
 
 autocmd('ColorScheme', {
   callback = function()
-    local hl = vim.api.nvim_set_hl
-    -- Cleared groups fall back to Normal, so all code text is plain white
-    for _, group in ipairs({
-      'Comment', 'Constant', 'String', 'Character', 'Number', 'Boolean', 'Float',
-      'Identifier', 'Function', 'Statement', 'Conditional', 'Repeat', 'Label', 'Operator',
-      'Keyword', 'Exception', 'PreProc', 'Include', 'Define', 'Macro', 'PreCondit',
-      'Type', 'StorageClass', 'Structure', 'Typedef', 'Special', 'SpecialChar', 'Tag',
-      'Delimiter', 'SpecialComment', 'Debug', 'Underlined', 'Todo', 'Added', 'Changed',
-      'Removed', 'Title', 'Directory',
-    }) do
-      hl(0, group, {})
+    local function hl(key, colors)
+      for color, groups in pairs(colors) do
+        for _, group in ipairs(groups) do vim.api.nvim_set_hl(0, group, { [key] = color }) end
+      end
     end
-    for name in pairs(vim.api.nvim_get_hl(0, {})) do
-      if name:sub(1, 1) == '@' then hl(0, name, {}) end
-    end
-    hl(0, 'Normal', { fg = '#FFFFFF', bg = 'NONE' })
-    for _, group in ipairs({ 'SignColumn', 'NormalNC', 'NormalFloat', 'EndOfBuffer' }) do
-      hl(0, group, { bg = 'NONE' })
-    end
-    hl(0, 'Pmenu', { bg = '#1e2d22' })
-    for _, group in ipairs({ 'Visual', 'PmenuSel' }) do hl(0, group, { bg = '#3A4A00' }) end
-    hl(0, 'CursorLine', { bg = '#303030' })
-    hl(0, 'CursorLineNr', { fg = '#B3FF00', bg = '#303030', bold = true })
-    hl(0, 'LineNrAbove', { fg = '#FF00FF' })
-    hl(0, 'LineNrBelow', { fg = '#00FFFF' })
+    hl('bg', {
+      ['#3A4A00'] = { 'Visual' },
+      NONE = { 'SignColumn', 'Normal', 'NormalNC', 'NormalFloat', 'EndOfBuffer', 'PmenuSbar' },
+    })
+    -- javaScriptBraces: JS has no bundled treesitter parser; legacy syntax links braces to Function
+    hl('fg', {
+      ['#FFFFFF'] = { 'Identifier', 'Special', 'Delimiter', '@variable', 'javaScriptBraces' },
+      ['#FF00FF'] = { 'Statement', 'PreProc' },
+      ['#00FF00'] = { 'Function', '@function.builtin' },
+      ['#3399FF'] = { 'Type', '@type.builtin' },
+      ['#FFFF00'] = { 'Constant', '@constant.builtin' },
+      ['#FF8000'] = { 'String', 'Character' },
+      ['#00FFFF'] = { 'Operator' },
+      ['#9ACD32'] = { 'LineNrAbove' },
+      ['#00E070'] = { 'LineNrBelow' },
+    })
+    vim.api.nvim_set_hl(0, 'CursorLineNr', { fg = '#B3FF00', bold = true })
+    vim.api.nvim_set_hl(0, 'Comment', { fg = '#B0B0B0', bg = '#2A2A2A' })
+    vim.api.nvim_set_hl(0, 'Pmenu', { fg = '#FFFFFF', bg = 'NONE' })
+    vim.api.nvim_set_hl(0, 'PmenuSel', { fg = '#000000', bg = '#FFFFFF' })
   end,
 })
 vim.cmd.colorscheme 'vim'
