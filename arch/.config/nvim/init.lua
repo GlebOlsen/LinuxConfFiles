@@ -1,4 +1,4 @@
--- Plugin-free, Neovim 0.12+. Needs: ripgrep fzf git lazygit scooter glow xclip (wl-clipboard on Wayland)
+-- Plugin-free, Neovim 0.12+. Needs: ripgrep fzf git lazygit scooter gree xclip (wl-clipboard on Wayland)
 
 vim.g.mapleader = ' '
 vim.g.loaded_tutor_mode_plugin = 1
@@ -26,13 +26,12 @@ end
 opt.number = true
 opt.relativenumber = true
 opt.cursorline = true
-opt.cursorlineopt = 'number'
 opt.sidescrolloff = 8
 opt.termguicolors = true
 opt.showtabline = 0
 opt.splitright = true
 opt.splitbelow = true
-opt.fillchars = { eob = ' ' }
+opt.fillchars = { eob = ' ', vert = '┃' }
 opt.shortmess:append('I')
 opt.list = true
 opt.listchars = {
@@ -63,44 +62,35 @@ autocmd('ColorScheme', {
       end
     end
     hl('bg', {
-      ['#3A4A00'] = { 'Visual' },
-      NONE = { 'SignColumn', 'Normal', 'NormalNC', 'NormalFloat', 'EndOfBuffer', 'PmenuSbar' },
+      ['#5C7500'] = { 'Visual' },
+      ['#262626'] = { 'CursorLine' },
+      NONE = { 'SignColumn', 'NormalFloat', 'PmenuSbar' },
     })
     -- javaScriptBraces: JS has no bundled treesitter parser; legacy syntax links braces to Function
     hl('fg', {
-      ['#FFFFFF'] = { 'Identifier', 'Special', 'Delimiter', '@variable', 'javaScriptBraces' },
+      ['#FFFFFF'] = { 'Identifier', 'Special', 'javaScriptBraces' },
       ['#FF00FF'] = { 'Statement', 'PreProc' },
       ['#00FF00'] = { 'Function', '@function.builtin' },
       ['#3399FF'] = { 'Type', '@type.builtin' },
       ['#FFFF00'] = { 'Constant', '@constant.builtin' },
       ['#FF8000'] = { 'String', 'Character' },
       ['#00FFFF'] = { 'Operator' },
-      ['#9ACD32'] = { 'LineNrAbove' },
-      ['#00E070'] = { 'LineNrBelow' },
+      ['#8AD0FF'] = { 'LineNrAbove' },
+      ['#FFC799'] = { 'LineNrBelow' },
     })
-    vim.api.nvim_set_hl(0, 'CursorLineNr', { fg = '#B3FF00', bold = true })
-    vim.api.nvim_set_hl(0, 'Comment', { fg = '#B0B0B0', bg = '#2A2A2A' })
+    vim.api.nvim_set_hl(0, 'CursorLineNr', { fg = '#B3FF00', bg = '#262626', bold = true })
+    vim.api.nvim_set_hl(0, 'Comment', { fg = '#A8C4E6' })
     vim.api.nvim_set_hl(0, 'Pmenu', { fg = '#FFFFFF', bg = 'NONE' })
     vim.api.nvim_set_hl(0, 'PmenuSel', { fg = '#000000', bg = '#FFFFFF' })
+    vim.api.nvim_set_hl(0, 'StatusLine', { fg = '#000000', bg = '#B3FF00', bold = true })
+    vim.api.nvim_set_hl(0, 'StatusLineNC', { fg = '#C4BAA8', bg = '#2A2119' })
+    vim.api.nvim_set_hl(0, 'WinSeparator', { fg = '#B3FF00' })
   end,
 })
 vim.cmd.colorscheme 'vim'
 
-for i, c in ipairs({
-  '#242424', '#f62b5a', '#47b413', '#e3c401', '#24acd4', '#f2affd', '#13c299', '#e6e6e6',
-  '#616161', '#ff4d51', '#35d450', '#e9e836', '#5dc5f8', '#feabf2', '#24dfc4', '#ffffff',
-}) do
-  vim.g['terminal_color_' .. (i - 1)] = c
-end
-
-function _G.LimStatuslineGit()
-  local h = vim.b.git_head
-  if h and h ~= '' then return '  ⎇ ' .. h .. ' ' end
-  return ''
-end
-
 opt.statusline = table.concat({
-  '%{v:lua.LimStatuslineGit()}',
+  "%{get(b:, 'git_head', '')}",
   ' %<%F %m%r',
   '%=',
   '%y ',
@@ -116,12 +106,11 @@ autocmd({ 'BufEnter', 'FocusGained', 'DirChanged' }, {
     if vim.bo[args.buf].buftype ~= '' then return end
     local name = vim.api.nvim_buf_get_name(args.buf)
     local dir = name ~= '' and vim.fn.fnamemodify(name, ':h') or vim.fn.getcwd()
-    vim.system({ 'git', '-C', dir, 'rev-parse', '--abbrev-ref', 'HEAD' }, { text = true }, function(obj)
-      vim.schedule(function()
-        if not vim.api.nvim_buf_is_valid(args.buf) then return end
-        vim.b[args.buf].git_head = obj.code == 0 and vim.trim(obj.stdout or '') or ''
-      end)
-    end)
+    vim.system({ 'git', '-C', dir, 'rev-parse', '--abbrev-ref', 'HEAD' }, { text = true }, vim.schedule_wrap(function(obj)
+      if not vim.api.nvim_buf_is_valid(args.buf) then return end
+      local head = obj.code == 0 and vim.trim(obj.stdout or '') or ''
+      vim.b[args.buf].git_head = head ~= '' and ('  ⎇ ' .. head .. ' ') or ''
+    end))
   end,
 })
 
@@ -145,9 +134,19 @@ autocmd({ 'FocusGained', 'BufEnter' }, {
 
 autocmd('FileType', {
   pattern = 'netrw',
-  desc = 'Stop double-click from going up a directory (netrw maps <2-LeftMouse> to -)',
+  desc = 'Statusline shows the parent of the tree root; stop double-click from going up a directory (netrw maps <2-LeftMouse> to -)',
   callback = function(args)
+    vim.opt_local.statusline = " %{fnamemodify(get(w:, 'netrw_treetop', getcwd()), ':~:h')}"
     map('n', '<2-LeftMouse>', '<Nop>', { buffer = args.buf })
+  end,
+})
+
+autocmd('WinEnter', {
+  desc = 'Explorer left as the only window collapses into an empty buffer',
+  callback = function()
+    if vim.bo.filetype ~= 'netrw' or #vim.api.nvim_tabpage_list_wins(0) > 1 then return end
+    vim.cmd('enew | setlocal statusline=')
+    vim.t.netrw_lexbufnr = nil
   end,
 })
 
@@ -158,29 +157,39 @@ autocmd('QuickFixCmdPost', {
 
 local function open_pick(s)
   local file, lnum, col = s:match('^(.-):(%d+):(%d+)')
-  if not file then file, lnum = s:match('^(.-):(%d+)$') end
   vim.cmd.drop(vim.fn.fnameescape(file or s))
   if lnum then
-    pcall(vim.api.nvim_win_set_cursor, 0, { tonumber(lnum), math.max((tonumber(col) or 1) - 1, 0) })
+    pcall(vim.api.nvim_win_set_cursor, 0, { tonumber(lnum), math.max(tonumber(col) - 1, 0) })
     vim.cmd('normal! zz')
   end
 end
 
--- Runs a TUI in its own tab; a path[:line[:col]] written to $LIM_PICK is opened on exit
-local function term(cmd)
+-- Statusline and command line, hidden while a TUI tab is focused
+local function chrome(on)
+  vim.o.laststatus = on and 2 or 0
+  vim.o.cmdheight = on and 1 or 0
+end
+
+-- Runs a TUI in its own tab; a path or path:line:col written to $LIM_PICK is opened on exit
+local function term(cmd, tmp)
   local pick = vim.fn.tempname()
   vim.cmd('tabnew')
   local buf = vim.api.nvim_get_current_buf()
-  vim.o.laststatus = 0
+  autocmd({ 'BufEnter', 'BufLeave' }, {
+    buffer = buf,
+    callback = function(args) chrome(args.event == 'BufLeave') end,
+  })
+  chrome(false)
   vim.fn.jobstart(cmd, {
     term = true,
     env = { LIM_PICK = pick },
     on_exit = function()
+      if vim.api.nvim_get_current_buf() == buf then chrome(true) end
       if vim.api.nvim_buf_is_valid(buf) then vim.api.nvim_buf_delete(buf, { force = true }) end
-      vim.o.laststatus = 2
       vim.cmd('checktime')
       local picked = vim.fn.filereadable(pick) == 1 and vim.fn.readfile(pick)[1]
       vim.fn.delete(pick)
+      if tmp then vim.fn.delete(tmp) end
       if picked and picked ~= '' then open_pick(picked) end
     end,
   })
@@ -197,7 +206,7 @@ end
 local function pick_list(paths)
   local src = vim.fn.tempname()
   vim.fn.writefile(vim.tbl_map(function(p) return vim.fn.fnamemodify(p, ':.') end, paths), src)
-  term('fzf' .. fzf_preview .. ' < ' .. vim.fn.shellescape(src) .. ' > "$LIM_PICK"')
+  term('fzf' .. fzf_preview .. ' < ' .. vim.fn.shellescape(src) .. ' > "$LIM_PICK"', src)
 end
 
 local function pick_buffers()
@@ -249,6 +258,7 @@ local function toggle_shell()
   else
     vim.cmd.terminal()
     shell_buf = vim.api.nvim_get_current_buf()
+    vim.bo[shell_buf].buflisted = false
     map('t', '<C-t>', toggle_shell, { buffer = shell_buf, desc = 'Toggle Terminal' })
   end
   vim.cmd.startinsert()
@@ -267,11 +277,27 @@ map('n', '<leader>gg', function() term({ 'lazygit' }) end, { desc = 'Lazygit' })
 map('n', '<leader>gb', blame_line, { desc = 'Git Blame Line' })
 -- silent!: plain wall aborts with E141 when an unnamed buffer is modified
 map('n', '<leader>S', function() vim.cmd('silent! wall') term({ 'scooter' }) end, { desc = 'Scooter Search/Replace' })
-map('n', '<leader>M', function() term({ 'glow', '-s', 'dark', '-p', vim.fn.expand('%:p') }) end, { desc = 'Markdown Preview (glow)' })
+map('n', '<leader>M', function()
+  local on = vim.wo.conceallevel == 0
+  vim.wo.conceallevel = on and 2 or 0
+  vim.wo.concealcursor = on and 'nc' or ''
+  vim.wo.linebreak = on
+end, { desc = 'Toggle rendered Markdown view (markup hidden)' })
+-- gree leaves two rows for a shell prompt; claim two extra rows and drop its final newline to fill the tab
+map('n', '<leader>t', function()
+  term({ 'bash', '-c', 'stty rows $(($(tput lines) + 2)); printf %s "$(gree -dfc .)"; read -rsn1' })
+end, { desc = 'Tree (gree), any key closes' })
 
 map('n', '<leader>fm', 'mzgg=G`z', { desc = 'Format Buffer (Indent)' })
 map('v', '<leader>fm', '=', { desc = 'Format Selection (Indent)' })
 map('n', '<leader>u', '<cmd>packadd nvim.undotree | Undotree<CR>', { desc = 'Undo Tree' })
+
+-- New splits start with an empty buffer instead of a second view of the current one
+map('n', '<C-w>s', '<cmd>new<CR>', { desc = 'Split below, empty buffer' })
+map('n', '<C-w>v', '<cmd>vnew<CR>', { desc = 'Split right, empty buffer' })
+for from, to in pairs({ sp = 'new', split = 'new', vs = 'vnew', vsplit = 'vnew' }) do
+  vim.cmd(("cnoreabbrev <expr> %s getcmdtype() == ':' && getcmdline() ==# '%s' ? '%s' : '%s'"):format(from, from, to, from))
+end
 
 for key, side in pairs({ h = 'left', j = 'bottom', k = 'top', l = 'right' }) do
   map('n', '<C-' .. key .. '>', '<C-w>' .. key, { desc = 'Move to ' .. side .. ' window' })
