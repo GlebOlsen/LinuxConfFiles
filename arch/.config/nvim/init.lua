@@ -285,7 +285,7 @@ map('n', '<leader>M', function()
 end, { desc = 'Toggle rendered Markdown view (markup hidden)' })
 -- gree leaves two rows for a shell prompt; claim two extra rows and drop its final newline to fill the tab
 map('n', '<leader>t', function()
-  term({ 'bash', '-c', 'stty rows $(($(tput lines) + 2)); printf %s "$(gree -dfc .)"; read -rsn1' })
+  term({ 'bash', '-c', 'stty rows $(($(tput lines) + 2)); printf %s "$(gree -faddpBIcx .git,node_modules,target,dist,build,__pycache__,.venv,venv,.cache,.direnv,.mypy_cache,.pytest_cache,.next,nimcache,vendor,obj,.vs .)"; read -rsn1' })
 end, { desc = 'Tree (gree), any key closes' })
 
 map('n', '<leader>fm', 'mzgg=G`z', { desc = 'Format Buffer (Indent)' })
