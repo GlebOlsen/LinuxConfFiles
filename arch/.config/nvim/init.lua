@@ -236,6 +236,11 @@ local function blame_line()
   vim.notify(out[1] or 'no blame')
 end
 
+local function diff_stat()
+  local out = vim.fn.systemlist({ 'git', '-C', vim.fn.expand('%:p:h'), 'diff', 'HEAD', '--shortstat' })
+  vim.notify(vim.trim(out[1] or '') ~= '' and vim.trim(out[1]) or 'no changes')
+end
+
 -- Negative netrw_winsize is absolute columns: 25% of the screen, capped for wide displays
 local function toggle_explorer()
   vim.g.netrw_winsize = -math.min(math.floor(vim.o.columns * 0.25), 40)
@@ -260,6 +265,8 @@ local function toggle_shell()
     shell_buf = vim.api.nvim_get_current_buf()
     vim.bo[shell_buf].buflisted = false
     map('t', '<C-t>', toggle_shell, { buffer = shell_buf, desc = 'Toggle Terminal' })
+    map('t', '<C-k>', '<C-\\><C-n>', { buffer = shell_buf, desc = 'Leave terminal without leaving' })
+    autocmd('BufEnter', { buffer = shell_buf, command = 'startinsert', desc = 'Entering the terminal goes straight to typing' })
   end
   vim.cmd.startinsert()
 end
@@ -275,6 +282,7 @@ map('n', '<leader>fh', ':help ', { desc = 'Help Tags' })
 
 map('n', '<leader>gg', function() term({ 'lazygit' }) end, { desc = 'Lazygit' })
 map('n', '<leader>gb', blame_line, { desc = 'Git Blame Line' })
+map('n', '<leader>gs', diff_stat, { desc = 'Git Diff Shortstat (staged + unstaged)' })
 -- silent!: plain wall aborts with E141 when an unnamed buffer is modified
 map('n', '<leader>S', function() vim.cmd('silent! wall') term({ 'scooter' }) end, { desc = 'Scooter Search/Replace' })
 map('n', '<leader>M', function()
@@ -290,7 +298,11 @@ end, { desc = 'Tree (gree), any key closes' })
 
 map('n', '<leader>fm', 'mzgg=G`z', { desc = 'Format Buffer (Indent)' })
 map('v', '<leader>fm', '=', { desc = 'Format Selection (Indent)' })
-map('n', '<leader>u', '<cmd>packadd nvim.undotree | Undotree<CR>', { desc = 'Undo Tree' })
+map('n', '<leader>u', function()
+  vim.cmd.packadd('nvim.undotree')
+  if require('undotree').open({ command = 'topleft 10new' }) then return end
+  vim.api.nvim_win_set_height(0, math.min(vim.api.nvim_win_text_height(0, {}).all, 10))
+end, { desc = 'Undo Tree' })
 
 -- New splits start with an empty buffer instead of a second view of the current one
 map('n', '<C-w>s', '<cmd>new<CR>', { desc = 'Split below, empty buffer' })
