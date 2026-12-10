@@ -52,6 +52,13 @@ opt.wildoptions = { 'pum', 'fuzzy' }
 opt.wildignorecase = true
 opt.wildignore:append({ '*/.git/*', '*/node_modules/*', '*/.venv/*' })
 
+-- `nvim <dir>` starts in that directory with an empty buffer
+-- Done now, before startup loads the argument: netrw never draws it and no directory buffer is left behind
+if vim.fn.argc() == 1 and vim.fn.isdirectory(vim.fn.argv(0)) == 1 then
+  vim.api.nvim_set_current_dir(vim.fn.argv(0))
+  vim.cmd('%argdelete | bwipeout')
+end
+
 autocmd('ColorScheme', {
   callback = function()
     local function hl(key, colors)
@@ -152,10 +159,15 @@ autocmd('FileChangedShellPost', {
   callback = function(args) git_signs(args.buf) end,
 })
 
+-- A buffer that holds a file: not a terminal, help, quickfix or the explorer
+local function is_file_buf(buf)
+  return vim.bo[buf].buftype == '' and vim.bo[buf].filetype ~= 'netrw'
+end
+
 -- BufEnter: branch is per buffer; FocusGained: branch switched outside nvim; DirChanged: unnamed buffers
 autocmd({ 'BufEnter', 'FocusGained', 'DirChanged' }, {
   callback = function(args)
-    if vim.bo[args.buf].buftype ~= '' then return end
+    if not is_file_buf(args.buf) then return end
     git({ 'rev-parse', '--abbrev-ref', 'HEAD' }, function(head)
       if not vim.api.nvim_buf_is_valid(args.buf) then return end
       vim.b[args.buf].git_head = head ~= '' and ('  ⎇ ' .. head .. ' ') or ''
@@ -171,16 +183,9 @@ autocmd({ 'BufEnter', 'FocusGained', 'DirChanged' }, {
   end,
 })
 
-autocmd('VimEnter', {
-  desc = 'Change cwd to directory passed as argument',
-  callback = function()
-    if vim.fn.isdirectory(vim.fn.argv(0)) == 1 then vim.fn.chdir(vim.fn.argv(0)) end
-  end,
-})
-
--- BufEnter: built-in autoread only rechecks the buffer being entered, not files open in other windows
-autocmd({ 'FocusGained', 'BufEnter' }, {
-  desc = 'Reload files changed outside Neovim',
+-- Built-in autoread rechecks every file on FocusGained, but on BufEnter only the buffer being entered
+autocmd('BufEnter', {
+  desc = 'Reload files changed outside Neovim, also those open in other windows',
   callback = function()
     if vim.fn.getcmdwintype() == '' then vim.cmd('checktime') end
   end,
@@ -191,8 +196,7 @@ vim.g.netrw_liststyle = 3
 vim.g.netrw_bufsettings = 'noma nomod nu rnu nobl nowrap ro'
 
 local function is_edit_win(win)
-  local bo = vim.api.nvim_win_is_valid(win) and vim.bo[vim.api.nvim_win_get_buf(win)]
-  return bo and bo.buftype == '' and bo.filetype ~= 'netrw'
+  return vim.api.nvim_win_is_valid(win) and is_file_buf(vim.api.nvim_win_get_buf(win))
 end
 
 -- File window: the current one, else the last focused, else any in the tab
@@ -212,20 +216,240 @@ autocmd({ 'WinEnter', 'WinNew', 'WinClosed', 'BufWinEnter', 'WinResized' }, {
   end),
 })
 
+-- Explorer (netrw sidebar): nvim's cwd follows the tree root, entries with uncommitted changes get a *, ? lists the keys
+local tree_ns = vim.api.nvim_create_namespace('tree_git')
+
+local function explorer_win()
+  local win = vim.fn.bufwinid(vim.t.netrw_lexbufnr or -1)
+  return win ~= -1 and win or nil
+end
+
+-- Global: netrw gives its own window a local directory
+local function global_cwd() return vim.fs.normalize(vim.fn.getcwd(-1, -1)) end
+
+-- Highlight group per changed path under root: Added (new or untracked) or Changed (anything else)
+-- Every parent directory gets the group of its changes, or Changed when they differ
+local function git_changes(root)
+  local changed = {}
+  -- vim.system throws on a missing binary
+  if vim.fn.executable('git') == 0 then return changed end
+  -- status -s prints paths relative to root
+  local st = vim.system({ 'git', '-C', root, '-c', 'core.quotePath=false', 'status', '-s', '-uall', '--', '.' }, { text = true }):wait()
+  for line in (st.code == 0 and st.stdout or ''):gmatch('[^\n]+') do
+    local path, hl = root, line:find('^.?[?A]') and 'Added' or 'Changed'
+    for part in line:sub(4):gsub('^.* %-> ', ''):gsub('"', ''):gmatch('[^/]+') do
+      path = vim.fs.joinpath(path, part)
+      changed[path] = (changed[path] or hl) == hl and hl or 'Changed'
+    end
+  end
+  return changed
+end
+
+-- Full path of the entry on each explorer line, filled in by explorer_refresh
+local explorer_paths = {}
+
+-- Entry under the cursor; explorer_paths describes the sidebar only, so nil in any other netrw buffer
+local function explorer_path()
+  return vim.api.nvim_get_current_buf() == vim.t.netrw_lexbufnr and explorer_paths[vim.fn.line('.')] or nil
+end
+
+local function explorer_refresh()
+  local win = explorer_win()
+  local root = win and vim.w[win].netrw_treetop
+  if not root then return end
+  root = vim.fs.normalize(root)
+  if global_cwd() ~= root then vim.api.nvim_set_current_dir(root) end
+  local buf, changed, stack = vim.t.netrw_lexbufnr, git_changes(root), {}
+  explorer_paths = {}
+  vim.api.nvim_buf_clear_namespace(buf, tree_ns, 0, -1)
+  -- Tree lines are a bar and a space per level (| or │, netrw picks by UI), then the name, then a type
+  -- suffix (/ * @) or a tab and a link target
+  for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+    local prefix = line:match('^[|│ ]*')
+    local depth = select(2, prefix:gsub(' ', ''))
+    -- In a terminal netrw draws the levels with |; show the full-height bar over it
+    for col in prefix:gmatch('()|') do
+      vim.api.nvim_buf_set_extmark(buf, tree_ns, i - 1, col - 1, { virt_text = { { '│', 'netrwTreeBar' } }, virt_text_pos = 'overlay', hl_mode = 'combine' })
+    end
+    if depth > 0 then
+      stack[depth] = line:sub(#prefix + 1):gsub('\t.*', ''):gsub('[*@|=/]$', '')
+      explorer_paths[i] = vim.fs.joinpath(root, unpack(stack, 1, depth))
+      local hl = changed[explorer_paths[i]]
+      if hl then
+        vim.api.nvim_buf_set_extmark(buf, tree_ns, i - 1, #prefix, { end_col = #line, hl_group = hl, virt_text = { { ' *', hl } }, hl_mode = 'combine' })
+      end
+    end
+  end
+end
+
+-- netrw sets the filetype several times per redraw, and :wall writes several files: one refresh covers them all
+local refresh_queued = false
+local function explorer_refresh_later()
+  if refresh_queued then return end
+  refresh_queued = true
+  vim.schedule(function() refresh_queued = false explorer_refresh() end)
+end
+
+autocmd({ 'BufWritePost', 'FocusGained', 'TabEnter' }, {
+  desc = 'Explorer picks up git changes',
+  callback = explorer_refresh_later,
+})
+
+local function is_under(name, path) return name == path or vim.startswith(name, path .. '/') end
+
+-- Buffers of path, or of files under it when it is a directory
+local function path_bufs(path)
+  return vim.tbl_filter(function(b) return is_under(vim.api.nvim_buf_get_name(b), path) end, vim.api.nvim_list_bufs())
+end
+
+-- Redraws the tree and keeps the expanded folders, except under gone: netrw fails on listing a missing folder
+local function explorer_reload(gone)
+  local dict = vim.w.netrw_treedict or {}
+  for dir in pairs(dict) do
+    if gone and is_under(dir, gone) then dict[dir] = nil end
+  end
+  vim.w.netrw_treedict = dict
+  vim.fn['netrw#Call']('NetrwRefresh', 1, vim.w.netrw_treetop)
+end
+
+-- netrw's own D wipes buffers by partial name and closes the window of an open file
+local function explorer_delete()
+  local path = explorer_path()
+  if not path then return end
+  local what = vim.fn.isdirectory(path) == 1 and 'folder and everything in it' or 'file'
+  if vim.fn.confirm(('Delete %s %s?'):format(what, vim.fn.fnamemodify(path, ':~:.')), '&Yes\n&No', 2) ~= 1 then return end
+  if vim.fn.delete(path, 'rf') ~= 0 then return vim.notify('Could not delete ' .. path, vim.log.levels.ERROR) end
+  for _, b in ipairs(path_bufs(path)) do
+    for _, w in ipairs(vim.fn.win_findbuf(b)) do vim.api.nvim_win_call(w, vim.cmd.enew) end
+    vim.api.nvim_buf_delete(b, { force = true })
+  end
+  explorer_reload(path)
+end
+
+-- netrw's own R leaves open buffers on the old name
+local function explorer_rename()
+  local path = explorer_path()
+  if not path then return end
+  local new = vim.fn.input('Rename to: ', vim.fs.basename(path), 'file')
+  if new == '' then return end
+  -- A bare name stays in the same folder; a relative path is taken from there
+  new = vim.fs.normalize(new:sub(1, 1) == '/' and new or vim.fs.joinpath(vim.fs.dirname(path), new))
+  if new == path then return end
+  if vim.uv.fs_stat(new) then return vim.notify(new .. ' already exists', vim.log.levels.ERROR) end
+  vim.fn.mkdir(vim.fs.dirname(new), 'p')
+  if vim.fn.rename(path, new) ~= 0 then return vim.notify('Could not rename ' .. path, vim.log.levels.ERROR) end
+  for _, b in ipairs(path_bufs(path)) do
+    vim.api.nvim_buf_set_name(b, new .. vim.api.nvim_buf_get_name(b):sub(#path + 1))
+    -- edit: ties an unmodified buffer to the file under its new name; a modified one keeps its changes
+    if not vim.bo[b].modified then vim.api.nvim_buf_call(b, function() vim.cmd('silent! edit') end) end
+  end
+  explorer_reload(path)
+end
+
+-- netrw's own % opens the new file inside the explorer window, and its d ignores the folder under the cursor
+local function explorer_new(folder)
+  local root, path = vim.fs.normalize(vim.w.netrw_treetop), explorer_path()
+  -- Starts in the folder under the cursor, or the folder of the file under it
+  local dir = not path and root or vim.fn.isdirectory(path) == 1 and path or vim.fs.dirname(path)
+  local name = vim.fn.input(folder and 'New folder: ' or 'New file: ', dir == root and '' or dir:sub(#root + 2) .. '/', 'file')
+  if name == '' or not folder and name:sub(-1) == '/' then return end
+  local new = vim.fs.normalize(vim.fs.joinpath(root, name))
+  if vim.uv.fs_stat(new) then return vim.notify(new .. ' already exists', vim.log.levels.ERROR) end
+  vim.fn.mkdir(folder and new or vim.fs.dirname(new), 'p')
+  if folder then return explorer_reload() end
+  vim.fn.writefile({}, new)
+  explorer_reload()
+  local win = edit_window()
+  if win then vim.api.nvim_set_current_win(win) else vim.cmd('topleft vnew') end
+  vim.cmd.edit(vim.fn.fnameescape(new))
+end
+
+-- The last two lines are the legend for the * colors
+local explorer_keys = {
+  'l       enter folder / open',
+  'h       parent folder',
+  'Enter   expand / open',
+  'v  o    open in split',
+  't       open in tab',
+  '%       new file',
+  'd       new folder',
+  'R       rename',
+  'D       delete',
+  'gh      toggle dotfiles',
+  'Ctrl-l  refresh',
+  '?       close help',
+  '',
+  '* modified',
+  '* new',
+}
+
+-- Panel under the explorer listing its keys
+local function explorer_help()
+  if pcall(vim.api.nvim_win_close, vim.t.explorer_help or -1, true) or vim.bo.filetype ~= 'netrw' then return end
+  vim.cmd('belowright ' .. #explorer_keys .. 'new')
+  vim.t.explorer_help = vim.api.nvim_get_current_win()
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, explorer_keys)
+  vim.cmd('setlocal buftype=nofile bufhidden=wipe nobuflisted nomodifiable nonumber norelativenumber nolist nowrap winfixheight statusline=\\ Explorer\\ keys')
+  for i, hl in ipairs({ 'Changed', 'Added' }) do
+    vim.api.nvim_buf_set_extmark(0, tree_ns, #explorer_keys - 3 + i, 0, { end_col = 1, hl_group = hl })
+  end
+  map('n', '?', explorer_help, { buffer = 0, desc = 'Close explorer keys' })
+  vim.cmd.wincmd('p')
+end
+
 -- Negative netrw_winsize is absolute columns: 25% of the screen, capped for wide displays
+-- netrw keeps the expanded folders on its window, so they are saved on close and put back on reopen
 local function toggle_explorer()
-  -- After `nvim <dir>` the main window shows netrw; the sidebar would share that buffer and Lexplore then closes the wrong window
-  if vim.bo.filetype == 'netrw' and vim.fn.bufwinid(vim.t.netrw_lexbufnr or -1) == -1 then vim.cmd.enew() end
+  pcall(vim.api.nvim_win_close, vim.t.explorer_help or -1, true)
+  local win = explorer_win()
+  if win then vim.t.explorer_tree = { root = vim.w[win].netrw_treetop, dict = vim.w[win].netrw_treedict } end
+  -- After `:e <dir>` or :Explore the current window shows netrw; the sidebar would share that buffer and Lexplore then closes the wrong window
+  if not win and vim.bo.filetype == 'netrw' then vim.cmd.enew() end
   vim.g.netrw_winsize = -math.min(math.floor(vim.o.columns * 0.25), 40)
   vim.cmd('Lexplore!')
+  local saved = vim.t.explorer_tree
+  if not win and saved and saved.dict and saved.root == vim.w.netrw_treetop then
+    vim.w.netrw_treedict = saved.dict
+    vim.fn['netrw#Call']('NetrwRefresh', 1, saved.root)
+  end
 end
+
+autocmd('DirChanged', {
+  pattern = 'global',
+  desc = 'Explorer is reopened so its tree starts at the new cwd',
+  callback = function()
+    local win = explorer_win()
+    if not win or vim.fs.normalize(vim.w[win].netrw_treetop or '') == global_cwd() then return end
+    local cur = vim.api.nvim_get_current_win()
+    toggle_explorer()
+    toggle_explorer()
+    if cur ~= win and vim.api.nvim_win_is_valid(cur) then vim.api.nvim_set_current_win(cur) end
+  end,
+})
 
 autocmd('FileType', {
   pattern = 'netrw',
-  desc = 'Statusline shows the parent of the tree root; stop double-click from going up a directory (netrw maps <2-LeftMouse> to -)',
+  desc = 'Explorer statusline, keys and git marks',
   callback = function(args)
+    -- Parent of the tree root
     vim.opt_local.statusline = " %{fnamemodify(get(w:, 'netrw_treetop', getcwd()), ':~:h')}"
+    -- netrw maps <2-LeftMouse> to -, so a double-click would go up a directory
     map('n', '<2-LeftMouse>', '<Nop>', { buffer = args.buf })
+    map('n', '?', explorer_help, { buffer = args.buf, desc = 'Toggle explorer keys' })
+    map('n', 'D', explorer_delete, { buffer = args.buf, nowait = true, desc = 'Delete file or folder' })
+    map('n', 'R', explorer_rename, { buffer = args.buf, nowait = true, desc = 'Rename or move' })
+    map('n', '%', explorer_new, { buffer = args.buf, nowait = true, desc = 'New file' })
+    map('n', 'd', function() explorer_new(true) end, { buffer = args.buf, nowait = true, desc = 'New folder' })
+    -- netrw's own refresh opens the root in the edit window (netrw_chgwin) and forgets the expanded folders
+    map('n', '<C-l>', explorer_reload, { buffer = args.buf, desc = 'Refresh' })
+    -- remap: - and gn are netrw mappings; they move the tree root
+    map('n', 'h', '-', { buffer = args.buf, remap = true, desc = 'Up to the parent directory' })
+    map('n', 'l', function()
+      local line = vim.fn.getline('.')
+      return line:find('/$') and line ~= '../' and 'gn' or '<CR>'
+    end, { buffer = args.buf, remap = true, expr = true, desc = 'Go into the directory, or open the file' })
+    -- netrw sets the filetype again on every redraw, which wipes the marks; later: the listing is filled in after it
+    explorer_refresh_later()
   end,
 })
 
@@ -234,7 +458,7 @@ autocmd('WinEnter', {
   desc = 'Explorer sidebar left as the only window collapses into an empty buffer',
   callback = function()
     if vim.api.nvim_get_current_buf() ~= vim.t.netrw_lexbufnr or #vim.api.nvim_tabpage_list_wins(0) > 1 then return end
-    vim.cmd('enew | setlocal statusline= nowinfixwidth')
+    vim.cmd('enew | setlocal nowinfixwidth')
     vim.t.netrw_lexbufnr = nil
   end,
 })
@@ -279,7 +503,6 @@ local function term(cmd, tmp)
     term = true,
     env = { LIM_PICK = pick },
     on_exit = function()
-      if vim.api.nvim_get_current_buf() == buf then chrome(true) end
       if vim.api.nvim_buf_is_valid(buf) then vim.api.nvim_buf_delete(buf, { force = true }) end
       vim.cmd('checktime')
       local picked = vim.fn.filereadable(pick) == 1 and vim.fn.readfile(pick)[1]
@@ -329,11 +552,8 @@ end
 -- One shell kept alive across toggles; 30% of the screen, capped for tall displays
 local shell_buf
 local function toggle_shell()
-  local win = shell_buf and vim.fn.bufwinid(shell_buf) or -1
-  if win ~= -1 then
-    pcall(vim.api.nvim_win_close, win, false)
-    return
-  end
+  local win = vim.fn.bufwinid(shell_buf or -1)
+  if win ~= -1 then return pcall(vim.api.nvim_win_close, win, false) end
   vim.cmd('botright ' .. math.min(math.floor(vim.o.lines * 0.3), 15) .. 'split')
   vim.wo.winfixheight = true
   if shell_buf and vim.api.nvim_buf_is_valid(shell_buf) then
