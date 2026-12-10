@@ -3,6 +3,7 @@
 confirm-before-quit = false
 hide-mouse-cursor-when-typing = true
 enable-scroll-bar = false
+scrollback-history-limit = 100000
 env-vars = ["TERM=xterm-256color"]
 
 [fonts]
