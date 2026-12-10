@@ -4,7 +4,7 @@ export XDG_SESSION_DESKTOP=i3
 export DESKTOP_SESSION=i3
 export EDITOR=nvim
 export VISUAL=nvim
-export TERMINAL=ghostty
+export TERMINAL=rio
 export BROWSER=brave-origin
 
 xrdb -merge "$HOME/.Xresources"

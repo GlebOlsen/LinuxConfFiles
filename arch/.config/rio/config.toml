@@ -1,0 +1,42 @@
+# See the full configuration reference: https://rioterm.com/docs/config
+
+confirm-before-quit = false
+hide-mouse-cursor-when-typing = true
+enable-scroll-bar = false
+env-vars = ["TERM=xterm-256color"]
+
+[fonts]
+family = "Cartograph CF"
+size = 16
+
+[cursor]
+shape = "block"
+blinking = true
+
+[effects]
+trail-cursor = true
+trail-cursor-decay = [77, 250]
+trail-cursor-color = "#00ff92"
+
+[window]
+opacity = 0.8
+
+[navigation]
+mode = "Tab"
+hide-if-single = true
+
+[colors]
+background = "#000000"
+foreground = "#d4e8c8"
+cursor = "#b3ff00"
+selection-background = "#228b22"
+selection-foreground = "#f0ffe8"
+
+[panel]
+margin = [0]
+padding = [0]
+
+[notify-on-command-finish]
+when = "unfocused"
+notify = true
+bell = true

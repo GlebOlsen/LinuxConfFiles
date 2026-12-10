@@ -14,7 +14,7 @@ In `arch/`, `.local/bin/` holds the Lenovo helper scripts (fan, battery, screen)
 
 ## Stack
 
-- i3 on X11, polybar, ghostty, rofi, bash, tmux.
+- i3 on X11, polybar, rio, rofi, bash, tmux.
 - Editor: plugin-free Neovim (`arch/.config/nvim/init.lua`) with fzf, ripgrep, lazygit, scooter and gree.
 
 ## Credits

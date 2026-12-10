@@ -61,7 +61,7 @@ keybind = shift+arrow_down=adjust_selection:down
 keybind = shift+arrow_left=adjust_selection:left
 keybind = shift+arrow_right=adjust_selection:right
 keybind = ctrl+shift+f=start_search
-keybind = escape=end_search
+keybind = performable:escape=end_search
 keybind = ctrl+==increase_font_size:1
 keybind = ctrl++=increase_font_size:1
 keybind = ctrl+-=decrease_font_size:1
