@@ -29,6 +29,8 @@ opt.cursorline = true
 opt.sidescrolloff = 8
 opt.termguicolors = true
 opt.showtabline = 0
+-- uselast: a closed picker or lazygit tab returns to the tab it was opened from, not its right neighbour
+opt.tabclose = 'uselast'
 opt.splitright = true
 opt.splitbelow = true
 opt.fillchars = { eob = ' ', vert = '┃' }
@@ -59,7 +61,7 @@ autocmd('ColorScheme', {
     end
     hl('bg', {
       ['#5C7500'] = { 'Visual' },
-      ['#262626'] = { 'CursorLine' },
+      ['#262626'] = { 'CursorLine', 'CursorLineSign' },
       NONE = { 'SignColumn', 'NormalFloat', 'PmenuSbar' },
     })
     -- javaScriptBraces: JS has no bundled treesitter parser; legacy syntax links braces to Function
@@ -68,7 +70,7 @@ autocmd('ColorScheme', {
       ['#FF00FF'] = { 'Statement', 'PreProc' },
       ['#00FF00'] = { 'Function', '@function.builtin' },
       ['#3399FF'] = { 'Type', '@type.builtin' },
-      ['#FFFF00'] = { 'Constant', '@constant.builtin' },
+      ['#FFFF00'] = { 'Constant', '@constant.builtin', 'Changed' },
       ['#FF8000'] = { 'String', 'Character' },
       ['#00FFFF'] = { 'Operator' },
       ['#8AD0FF'] = { 'LineNrAbove' },
@@ -96,17 +98,59 @@ opt.statusline = table.concat({
   ' %P ',
 })
 
--- Runs git in the current file's directory; on_done gets trimmed stdout, '' when git fails
+-- Runs git in the current file's directory; on_done gets trimmed stdout ('' when git fails) and raw stdout (false when git fails)
 local function git(args, on_done)
+  -- vim.system throws on a missing binary
+  if vim.fn.executable('git') == 0 then return end
   local cmd = vim.list_extend({ 'git', '-C', vim.fn.expand('%:p:h') }, args)
   vim.system(cmd, { text = true }, vim.schedule_wrap(function(obj)
-    on_done(obj.code == 0 and vim.trim(obj.stdout or '') or '')
+    local out = obj.code == 0 and obj.stdout
+    on_done(out and vim.trim(out) or '', out)
   end))
 end
 
 local function git_notify(args, empty)
   git(args, function(out) vim.notify(out ~= '' and out or empty) end)
 end
+
+-- Gutter bar on lines that differ from HEAD (staged and unstaged): green added, yellow changed, red deleted below
+local git_ns = vim.api.nvim_create_namespace('git_signs')
+local function git_signs(buf)
+  local start = vim.uv.hrtime()
+  vim.api.nvim_buf_clear_namespace(buf, git_ns, 0, -1)
+  local base = vim.b[buf].git_base
+  if not base then return end
+  local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n') .. (vim.bo[buf].eol and '\n' or '')
+  -- An empty buffer is one empty line, which would count as added to an empty file
+  if base == '' and text == '\n' then return end
+  -- hunk = { old_start, old_count, new_start, new_count }; a pure deletion has new_count 0 and marks the line above
+  for _, h in ipairs(vim.text.diff(base, text, { result_type = 'indices' })) do
+    local first = math.max(h[3], 1)
+    for l = first, math.max(h[3] + h[4] - 1, first) do
+      local hl = h[4] == 0 and 'Removed' or l - h[3] >= h[2] and 'Added' or 'Changed'
+      vim.api.nvim_buf_set_extmark(buf, git_ns, l - 1, 0, { sign_text = '┃', sign_hl_group = hl })
+    end
+  end
+  vim.b[buf].git_cost = (vim.uv.hrtime() - start) / 1e6
+end
+
+-- Waits ten times as long as the last redraw took: instant in a normal file, and a large one only
+-- redraws once typing pauses
+local git_timer = vim.uv.new_timer()
+local function git_signs_later(buf)
+  git_timer:start(math.floor((vim.b[buf].git_cost or 0) * 10), 0, vim.schedule_wrap(function()
+    if vim.api.nvim_buf_is_loaded(buf) then git_signs(buf) end
+  end))
+end
+
+autocmd({ 'TextChanged', 'TextChangedI', 'TextChangedP' }, {
+  callback = function(args) git_signs_later(args.buf) end,
+})
+
+autocmd('FileChangedShellPost', {
+  desc = 'A reload from disk wipes the signs',
+  callback = function(args) git_signs(args.buf) end,
+})
 
 -- BufEnter: branch is per buffer; FocusGained: branch switched outside nvim; DirChanged: unnamed buffers
 autocmd({ 'BufEnter', 'FocusGained', 'DirChanged' }, {
@@ -116,6 +160,13 @@ autocmd({ 'BufEnter', 'FocusGained', 'DirChanged' }, {
       if not vim.api.nvim_buf_is_valid(args.buf) then return end
       vim.b[args.buf].git_head = head ~= '' and ('  ⎇ ' .. head .. ' ') or ''
       vim.cmd.redrawstatus()
+    end)
+    local name = vim.fn.expand('%:t')
+    if name == '' then return end
+    git({ 'show', 'HEAD:./' .. name }, function(_, base)
+      if not vim.api.nvim_buf_is_loaded(args.buf) then return end
+      vim.b[args.buf].git_base = base
+      git_signs(args.buf)
     end)
   end,
 })
@@ -152,7 +203,8 @@ end
 
 -- Lexplore pins netrw_chgwin to window 1 or 2, which shifts when the undo tree or terminal opens
 -- schedule: a new window only gets its buftype after WinNew
-autocmd({ 'WinEnter', 'WinNew', 'WinClosed', 'BufWinEnter' }, {
+-- WinResized: <C-w>H/J/K/L renumber the windows and fire none of the others
+autocmd({ 'WinEnter', 'WinNew', 'WinClosed', 'BufWinEnter', 'WinResized' }, {
   desc = 'Explorer opens files in the file window',
   callback = vim.schedule_wrap(function()
     vim.t.edit_win = edit_window()
@@ -162,6 +214,8 @@ autocmd({ 'WinEnter', 'WinNew', 'WinClosed', 'BufWinEnter' }, {
 
 -- Negative netrw_winsize is absolute columns: 25% of the screen, capped for wide displays
 local function toggle_explorer()
+  -- After `nvim <dir>` the main window shows netrw; the sidebar would share that buffer and Lexplore then closes the wrong window
+  if vim.bo.filetype == 'netrw' and vim.fn.bufwinid(vim.t.netrw_lexbufnr or -1) == -1 then vim.cmd.enew() end
   vim.g.netrw_winsize = -math.min(math.floor(vim.o.columns * 0.25), 40)
   vim.cmd('Lexplore!')
 end
@@ -210,8 +264,10 @@ end
 
 -- Runs a TUI in its own tab; a path or path:line:col written to $LIM_PICK is opened on exit
 local function term(cmd, tmp)
-  if type(cmd) == 'table' and vim.fn.executable(cmd[1]) == 0 then return vim.notify(cmd[1] .. ' is not installed', vim.log.levels.ERROR) end
-  local pick = vim.fn.tempname()
+  -- A string command is one of the fzf pickers
+  local bin = type(cmd) == 'table' and cmd[1] or 'fzf'
+  if vim.fn.executable(bin) == 0 then return vim.notify(bin .. ' is not installed', vim.log.levels.ERROR) end
+  local pick, cwd = vim.fn.tempname(), vim.fn.getcwd()
   vim.cmd('tabnew')
   local buf = vim.api.nvim_get_current_buf()
   autocmd({ 'BufEnter', 'BufLeave' }, {
@@ -229,7 +285,10 @@ local function term(cmd, tmp)
       local picked = vim.fn.filereadable(pick) == 1 and vim.fn.readfile(pick)[1]
       vim.fn.delete(pick)
       if tmp then vim.fn.delete(tmp) end
-      if picked and picked ~= '' then open_pick(picked) end
+      -- The job ran in cwd, which can differ from the file window's: netrw gives its sidebar a local directory
+      if picked and picked ~= '' then
+        open_pick((picked:find('^/') or picked:find('://', 1, true)) and picked or cwd .. '/' .. picked)
+      end
     end,
   })
   vim.cmd('startinsert')
@@ -286,9 +345,8 @@ local function toggle_shell()
     map('t', '<C-t>', toggle_shell, { buffer = shell_buf, desc = 'Toggle Terminal' })
     map('t', '<C-k>', '<C-\\><C-n>', { buffer = shell_buf, desc = 'Leave terminal without leaving' })
     autocmd('BufEnter', { buffer = shell_buf, command = 'startinsert', desc = 'Entering the terminal goes straight to typing' })
-    -- Next toggle starts a fresh shell; a non-zero exit keeps its message until the window closes
+    -- A non-zero exit keeps its message until the window closes; the wipe then makes the next toggle start a fresh shell
     autocmd('TermClose', { buffer = shell_buf, callback = function(args)
-      shell_buf = nil
       if vim.api.nvim_buf_is_valid(args.buf) then vim.bo[args.buf].bufhidden = 'wipe' end
     end })
   end
@@ -334,6 +392,9 @@ map('n', '<leader>u', function()
   if not win then return end
   vim.api.nvim_set_current_win(win)
   if require('undotree').open({ command = 'topleft 10new' }) then return end
+  -- The tree undoes through nvim_buf_call, which fires no TextChanged for the file
+  local src = vim.api.nvim_win_get_buf(win)
+  autocmd('CursorMoved', { buffer = 0, callback = function() git_signs_later(src) end })
   vim.wo.winfixheight = true
   vim.api.nvim_win_set_height(0, math.min(vim.api.nvim_win_text_height(0, {}).all, 10))
 end, { desc = 'Undo Tree' })
@@ -362,10 +423,11 @@ map('n', '<Esc>', '<cmd>nohlsearch<CR>', { desc = 'Clear search highlighting' })
 -- remap: % is itself a matchit mapping (if/endif, tags)
 map({ 'n', 'x', 'o' }, 'mm', '%', { remap = true, desc = 'Jump to matching bracket' })
 
-map('n', '<A-j>', '<cmd>m .+1<CR>==', { desc = 'Move line down' })
-map('n', '<A-k>', '<cmd>m .-2<CR>==', { desc = 'Move line up' })
-map('x', 'J', ":m '>+1<CR>gv=gv", { desc = 'Move text down' })
-map('x', 'K', ":m '<-2<CR>gv=gv", { desc = 'Move text up' })
+-- silent!: at the first or last line the move fails with E16, which would also drop the selection
+map('n', '<A-j>', '<cmd>silent! m .+1<CR>==', { desc = 'Move line down' })
+map('n', '<A-k>', '<cmd>silent! m .-2<CR>==', { desc = 'Move line up' })
+map('x', 'J', ":silent! m '>+1<CR>gv=gv", { desc = 'Move text down' })
+map('x', 'K', ":silent! m '<-2<CR>gv=gv", { desc = 'Move text up' })
 map('x', '<', '<gv', { desc = 'Indent left and reselect' })
 map('x', '>', '>gv', { desc = 'Indent right and reselect' })
 
