@@ -12,7 +12,7 @@
     // System
     { "type": "os", "key": "󰌽  OS", "keyColor": "blue" },
     { "type": "disk", "key": "󰃭  OS Age", "keyColor": "blue", "folders": "/", "format": "{years} years, {days-of-year} days (since {create-time:10})" },
-    { "type": "kernel", "key": "  Kernel", "keyColor": "blue" },
+    { "type": "kernel", "key": "󰻀  Kernel", "keyColor": "blue" },
     { "type": "initsystem", "key": "󰒓  Init", "keyColor": "blue" },
     { "type": "uptime", "key": "󰅐  Uptime", "keyColor": "blue" },
     { "type": "packages", "key": "󰏖  Packages", "keyColor": "blue" },
@@ -22,7 +22,7 @@
     // Hardware
     { "type": "host", "key": "󰪫  Host", "keyColor": "green" },
     { "type": "bios", "key": "󰘚  BIOS", "keyColor": "green" },
-    { "type": "cpu", "key": "  CPU", "keyColor": "green" },
+    { "type": "cpu", "key": "󰻠  CPU", "keyColor": "green" },
     { "type": "gpu", "key": "󰢮  GPU", "keyColor": "green" },
     { "type": "memory", "key": "󰍛  Memory", "keyColor": "green" },
     { "type": "swap", "key": "󰓡  Swap", "keyColor": "green" },
