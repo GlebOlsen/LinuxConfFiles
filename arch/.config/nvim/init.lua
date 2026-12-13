@@ -620,10 +620,17 @@ map('n', '<leader>u', function()
 end, { desc = 'Undo Tree' })
 
 -- New splits start with an empty buffer instead of a second view of the current one
-map('n', '<C-w>s', '<cmd>new<CR>', { desc = 'Split below, empty buffer' })
-map('n', '<C-w>v', '<cmd>vnew<CR>', { desc = 'Split right, empty buffer' })
-for from, to in pairs({ sp = 'new', split = 'new', vs = 'vnew', vsplit = 'vnew' }) do
-  map('ca', from, function() return vim.fn.getcmdtype() == ':' and vim.fn.getcmdline() == from and to or from end, { expr = true })
+for _, lhs in ipairs({ '<C-w>s', '<C-w><C-s>', '<C-w>S' }) do
+  map('n', lhs, '<cmd>new<CR>', { desc = 'Split below, empty buffer' })
+end
+for _, lhs in ipairs({ '<C-w>v', '<C-w><C-v>' }) do
+  map('n', lhs, '<cmd>vnew<CR>', { desc = 'Split right, empty buffer' })
+end
+for cmd, to in pairs({ split = 'new', vsplit = 'vnew' }) do
+  for i = 2, #cmd do
+    local from = cmd:sub(1, i)
+    map('ca', from, function() return vim.fn.getcmdtype() == ':' and vim.fn.getcmdline() == from and to or from end, { expr = true })
+  end
 end
 
 for key, side in pairs({ h = 'left', j = 'bottom', k = 'top', l = 'right' }) do
