@@ -70,6 +70,10 @@ autocmd('ColorScheme', {
       ['#5C7500'] = { 'Visual' },
       ['#262626'] = { 'CursorLine', 'CursorLineSign' },
       NONE = { 'SignColumn', 'NormalFloat', 'PmenuSbar' },
+      ['#4A1F1F'] = { 'GitPreviewOld' },
+      ['#1F3A1F'] = { 'GitPreviewNew' },
+      ['#6E2B2B'] = { 'GitPreviewOldCursor' },
+      ['#2F5A2F'] = { 'GitPreviewNewCursor' },
     })
     -- javaScriptBraces: JS has no bundled treesitter parser; legacy syntax links braces to Function
     hl('fg', {
@@ -122,12 +126,16 @@ end
 
 -- Gutter bar on lines that differ from HEAD (staged and unstaged): green added, yellow changed, red deleted below
 local git_ns = vim.api.nvim_create_namespace('git_signs')
+local function buf_text(buf)
+  return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n') .. (vim.bo[buf].eol and '\n' or '')
+end
+
 local function git_signs(buf)
   local start = vim.uv.hrtime()
   vim.api.nvim_buf_clear_namespace(buf, git_ns, 0, -1)
   local base = vim.b[buf].git_base
   if not base then return end
-  local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n') .. (vim.bo[buf].eol and '\n' or '')
+  local text = buf_text(buf)
   -- An empty buffer is one empty line, which would count as added to an empty file
   if base == '' and text == '\n' then return end
   -- hunk = { old_start, old_count, new_start, new_count }; a pure deletion has new_count 0 and marks the line above
@@ -139,6 +147,99 @@ local function git_signs(buf)
     end
   end
   vim.b[buf].git_cost = (vim.uv.hrtime() - start) / 1e6
+end
+
+-- Hunk under the cursor: the window shows a read-only copy of the file with the old lines (red) back above the
+-- new ones (green), so every motion, wrap and the gutter work as usual; leaving the hunk, q or Esc return to the file
+local preview_ns = vim.api.nvim_create_namespace('git_preview')
+local preview -- open preview: first old row o, old line count n, old start a
+local function preview_lnum(l)
+  if not preview or l < preview.o then return l end
+  return l < preview.o + preview.n and preview.a + l - preview.o or l - preview.n
+end
+-- Gutter and statusline of the copy show the file's line numbers and the old numbers on old lines
+function _G.git_preview_nr()
+  local w = math.max(vim.wo.numberwidth - 1, #tostring(vim.fn.line('$')))
+  if vim.v.virtnum ~= 0 then return (' '):rep(w + 1) end
+  if vim.v.relnum > 0 and vim.wo.relativenumber then return ('%' .. w .. 'd '):format(vim.v.relnum) end
+  return ('%' .. (vim.wo.relativenumber and '-' or '') .. w .. 'd '):format(preview_lnum(vim.v.lnum))
+end
+function _G.git_preview_line() return preview_lnum(vim.fn.line('.')) end
+
+local function preview_hunk()
+  local win, src, view = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf(), vim.fn.winsaveview()
+  local base = vim.b.git_base
+  if preview or not base then return end
+  -- { old_start, old_count, new_start, new_count }; a pure deletion sits below line new_start (0: above line 1)
+  local h = vim.iter(vim.text.diff(base, buf_text(src), { result_type = 'indices' })):find(function(h)
+    local l = view.lnum
+    return l >= h[3] and l < h[3] + math.max(h[4], 1) or l == 1 and h[3] == 0
+  end)
+  if not h then return end
+  local a, n, m = h[1], h[2], h[4]
+  local o = m == 0 and h[3] + 1 or h[3]
+  local cur = view.lnum < o and view.lnum or view.lnum + n
+  local lo, hi = math.min(o, cur), math.max(o + n + m - 1, cur)
+
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.api.nvim_buf_get_lines(src, 0, -1, false))
+  for _, s in ipairs(vim.api.nvim_buf_get_extmarks(src, git_ns, 0, -1, { details = true })) do
+    vim.api.nvim_buf_set_extmark(buf, preview_ns, s[2], 0, { sign_text = s[4].sign_text, sign_hl_group = s[4].sign_hl_group })
+  end
+  vim.api.nvim_buf_set_lines(buf, o - 1, o - 1, false, vim.list_slice(vim.split(base, '\n'), a, a + n - 1))
+  for r = o, o + n + m - 1 do
+    local old = r < o + n
+    vim.api.nvim_buf_set_extmark(buf, preview_ns, r - 1, 0, {
+      line_hl_group = old and 'GitPreviewOld' or 'GitPreviewNew', sign_text = old and '┃' or nil, sign_hl_group = 'Removed',
+    })
+  end
+  vim.bo[buf].tabstop, vim.bo[buf].shiftwidth, vim.bo[buf].filetype = vim.bo[src].tabstop, vim.bo[src].shiftwidth, vim.bo[src].filetype
+  vim.bo[buf].modifiable, vim.bo[buf].bufhidden = false, 'wipe'
+  vim.b[buf].git_head = vim.b[src].git_head
+
+  preview = { o = o, n = n, a = a }
+  local path = vim.api.nvim_buf_get_name(src):gsub('%%', '%%%%')
+  vim.cmd('noautocmd keepalt keepjumps buffer ' .. buf)
+  vim.wo[win][0].statuscolumn = '%s%{v:lua.git_preview_nr()}'
+  vim.wo[win][0].statusline = vim.o.statusline:gsub('%%F', function() return path end):gsub('%%m', vim.bo[src].modified and '[+]' or '')
+    :gsub('%%l', '%%{v:lua.git_preview_line()}'):gsub('&fileencoding', "getbufvar(" .. src .. ", '&fileencoding')")
+  vim.fn.winrestview({ topline = view.topline <= o and view.topline or view.topline + n, lnum = cur, col = view.col, curswant = view.curswant })
+
+  local function close()
+    if not preview then return end
+    preview = nil
+    if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == buf then
+      vim.api.nvim_win_call(win, function()
+        local v = vim.fn.winsaveview()
+        local r = v.lnum
+        v.lnum = r < o and r or r >= o + n and r - n or view.lnum
+        v.topline = v.topline < o and v.topline or math.max(v.topline - n, o)
+        vim.cmd('noautocmd keepalt keepjumps buffer ' .. src)
+        -- Setting it again shrinks the gutter back to the file's width
+        vim.wo.statuscolumn = vim.wo.statuscolumn
+        vim.fn.winrestview(v)
+      end)
+    end
+    if vim.api.nvim_buf_is_valid(buf) then vim.api.nvim_buf_delete(buf, { force = true }) end
+  end
+  -- The gray cursorline hides under the red and green, so the hunk has its own lighter cursor line
+  local mark
+  local function moved()
+    local r = vim.fn.line('.')
+    if vim.fn.mode() == 'n' and (r < lo or r > hi) then return close() end
+    if mark then vim.api.nvim_buf_del_extmark(buf, preview_ns, mark) end
+    mark = r >= o and r < o + n + m and vim.api.nvim_buf_set_extmark(buf, preview_ns, r - 1, 0, {
+      line_hl_group = r < o + n and 'GitPreviewOldCursor' or 'GitPreviewNewCursor', priority = 5000,
+    }) or nil
+  end
+  moved()
+  autocmd({ 'CursorMoved', 'ModeChanged' }, { buffer = buf, callback = moved })
+  autocmd({ 'WinLeave', 'BufWipeout' }, { buffer = buf, callback = vim.schedule_wrap(close) })
+  for _, key in ipairs({ 'q', '<Esc>' }) do map('n', key, close, { buffer = buf }) end
+  -- The copy is read-only: insert keys continue in the file at the same spot
+  for _, key in ipairs({ 'i', 'a', 'I', 'A', 'o', 'O' }) do
+    map('n', key, function() close() vim.api.nvim_feedkeys(key, 'n', false) end, { buffer = buf })
+  end
 end
 
 -- Waits ten times as long as the last redraw took: instant in a normal file, and a large one only
@@ -586,6 +687,7 @@ map('n', '<leader>gg', function() term({ 'lazygit' }) end, { desc = 'Lazygit' })
 map('n', '<leader>gb', function()
   git_notify({ 'blame', '-L', vim.fn.line('.') .. ',+1', '--', vim.fn.expand('%:p') }, 'no blame')
 end, { desc = 'Git Blame Line' })
+map('n', '<leader>gp', preview_hunk, { desc = 'Preview Hunk Inline' })
 map('n', '<leader>gs', function() git_notify({ 'diff', 'HEAD', '--shortstat' }, 'no changes') end, { desc = 'Git Diff Shortstat (staged + unstaged)' })
 -- silent!: plain wall aborts with E141 when an unnamed buffer is modified
 map('n', '<leader>S', function() vim.cmd('silent! wall') term({ 'scooter' }) end, { desc = 'Scooter Search/Replace' })
