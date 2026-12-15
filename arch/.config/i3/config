@@ -9,6 +9,9 @@ font pango:Cartograph CF 9
 
 exec_always --no-startup-id setxkbmap -layout dk
 
+# Attach the PAM-unlocked keyring to this session's D-Bus (it exits 120 s after login otherwise)
+exec --no-startup-id gnome-keyring-daemon --start --components=secrets
+
 exec --no-startup-id dex --autostart --environment i3
 
 exec --no-startup-id xss-lock --transfer-sleep-lock -- i3lock --nofork -i ~/Pictures/wallpapers/1345430.png

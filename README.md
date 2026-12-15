@@ -11,6 +11,8 @@ My linux "stuff" and configs.
 | `archive/` | Old setups and retired configs (Hyprland, Sway, niri, i3bar/i3status, ironbar, sfwbar, qutebrowser, Helium, vscode, zed, Doom Emacs, Focus, Helix, micro, older Neovim configs, yazi, ncspot) |
 
 In `arch/`, `.local/bin/` holds the Lenovo helper scripts (fan, battery, screen).
+`arch/KEYRING.md` documents the keyring setup (PAM, i3), including the
+`/etc/pam.d/login` edit that lives outside `$HOME`.
 
 ## Stack
 
