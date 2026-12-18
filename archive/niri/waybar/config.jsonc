@@ -1,0 +1,117 @@
+// Waybar for niri on the MacBook Pro 16 (2019).
+// Ported from archive/hyprland/waybar in linuxconffiles.
+// Icons are Font Awesome 7 glyphs, written as \\uXXXX escapes so this file stays plain ASCII.
+{
+    // Keep this equal to "gaps" in the niri config so windows and bar line up.
+    "margin": "3 3 0 3",
+    "layer": "top",
+    "position": "top",
+    "height": 30,
+    "spacing": 4,
+    "modules-left": [
+        "niri/workspaces",
+        "mpris"
+    ],
+    "modules-center": [
+        "niri/window"
+    ],
+    "modules-right": [
+        "pulseaudio",
+        "backlight",
+        "custom/power-profile",
+        "battery",
+        "clock",
+        "tray"
+    ],
+    "niri/workspaces": {
+        "format": "{index}"
+    },
+    "niri/window": {
+        "max-length": 50
+    },
+    "mpris": {
+        // Built-in module: it listens for player changes, so nothing is polled.
+        // Hidden when no player is running. Click = play/pause, right click = next,
+        // middle click = previous.
+        "format": "\uf001  {dynamic}",
+        "format-paused": "\uf04c  {dynamic}",
+        "dynamic-order": ["artist", "title"],
+        "dynamic-len": 60,
+        "tooltip-format": "{player} ({status}): {dynamic}",
+        "on-scroll-up": "playerctl next",
+        "on-scroll-down": "playerctl previous"
+    },
+    "tray": {
+        "spacing": 4
+    },
+    "clock": {
+        "format": "{:%d/%m/%Y  %H:%M}",
+        "interval": 60,
+        "tooltip-format": "<big>{:%B %Y}</big>\n<tt><small>{calendar}</small></tt>"
+    },
+    // cpu, temperature, memory, network#speed and the old custom/gpu are left
+    // out on purpose: they only poll, and the polling costs battery on this laptop.
+    "pulseaudio": {
+        "format": "{icon}  {volume}%",
+        "format-muted": "\uf6a9",
+        "format-icons": { "default": ["\uf026", "\uf027", "\uf028"] },
+        "on-click": "pavucontrol",
+        "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+    },
+    "backlight": {
+        // Changes arrive as udev events (brightnessctl writes sysfs), so the timer is
+        // only a fallback. An interval cannot be turned off here, so it is set very long.
+        "interval": 3600,
+        // The screen. The other backlight device (t2tb_backlight) is the Touch Bar.
+        "device": "gmux_backlight",
+        // Scrolling goes through the same script as the keys so the level is remembered.
+        "on-scroll-up": "/home/div/.local/bin/screen-brightness set +5%",
+        "on-scroll-down": "/home/div/.local/bin/screen-brightness set 5%-",
+        "format": "\uf185  {percent}%"
+    },
+    "custom/power-profile": {
+        // Left click: balanced <-> power-saver. Right click: performance <-> balanced (tuned).
+        "exec": "/home/div/.local/bin/power-profile show",
+        "return-type": "json",
+        "format": "{icon}",
+        "format-icons": {
+            "power-saver": "\uf06c",
+            "balanced": "\uf24e",
+            "performance": "\uf135",
+            "default": "\uf24e"
+        },
+        "on-click": "/home/div/.local/bin/power-profile toggle",
+        "on-click-right": "/home/div/.local/bin/power-profile performance",
+        // Read once at start and right after a click (signal 8); never polled.
+        // A profile change made outside the bar shows after the next click or restart.
+        "signal": 8,
+        "interval": "once"
+    },
+    "battery": {
+        "bat": "BAT0",
+        "interval": 5,
+        // A state applies when the charge is at or below its number, lowest match
+        // wins. "mid" and "high" only pick the charging colour in style.css;
+        // at 100% no state applies.
+        "states": {
+            "high": 99,
+            "mid": 80,
+            "warning": 30,
+            "critical": 15
+        },
+        // One format for every state, so that clicking can switch to the time
+        // view while charging too. (A separate "format-charging" would override
+        // the click.) The icon alone shows the state: bolt = charging, plug = on AC.
+        "format": "{icon}  {capacity}% {power:0.1f}W",
+        "format-alt": "{icon}  {time}",
+        // When full there is no time estimate and no power draw, so the time view
+        // was an icon followed by empty space. Show only the icon; it already says full.
+        "format-full": "{icon}",
+        "format-time": "{H}h {m}m",
+        "format-icons": {
+            "charging": "\uf0e7",
+            "plugged": "\uf1e6",
+            "default": ["\uf244", "\uf243", "\uf242", "\uf241", "\uf240"]
+        }
+    }
+}

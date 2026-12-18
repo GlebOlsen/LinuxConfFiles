@@ -1,0 +1,191 @@
+* {
+    border: none;
+    border-radius: 0;
+    font-family: "Cartograph CF", "Font Awesome 7 Free Solid", "Font Awesome 7 Free", monospace;
+    font-size: 16px;
+    min-height: 0;
+}
+
+window#waybar {
+    /* Rounded gradient border with a translucent fill. The gradient is drawn as
+       four 4px strips that only cover the border area, so the fill (last layer)
+       can be see-through without the gradient showing behind it.
+       Fill alpha: 0.8 -> raise towards 1 for less see-through. */
+    background-color: transparent;
+    background-image: linear-gradient(to right, #2fb344, #1a8cff, #6a22c9),
+                      linear-gradient(to right, #2fb344, #1a8cff, #6a22c9),
+                      linear-gradient(#2fb344, #2fb344),
+                      linear-gradient(#6a22c9, #6a22c9),
+                      linear-gradient(rgba(5, 20, 5, 0.8), rgba(5, 20, 5, 0.8));
+    background-size: 100% 4px, 100% 4px, 4px 100%, 4px 100%, auto;
+    background-position: top, bottom, left, right, center;
+    background-repeat: no-repeat;
+    background-origin: border-box, border-box, border-box, border-box, padding-box;
+    background-clip: border-box, border-box, border-box, border-box, padding-box;
+    /* 4px matches the mango window border width (border_px). */
+    border: 4px solid transparent;
+    border-radius: 6px;
+    color: #a3be8c;
+}
+
+#workspaces,
+#window,
+#mpris,
+#pulseaudio,
+#backlight,
+#custom-power-profile,
+#battery,
+#clock,
+#tray {
+    padding: 0 9px;
+    margin: 2px 0;
+    background-color: transparent;
+    color: #a3be8c;
+}
+
+#window,
+#tray {
+    color: #90a955;
+}
+
+#workspaces {
+    margin: 0;
+    padding: 0;
+}
+
+#workspaces button {
+    min-width: 30px;
+    min-height: 22px;
+    padding: 0;
+    margin: 0 1px;
+    background-color: transparent;
+    color: #4f772d;
+    box-shadow: inset 0 0 0 1px transparent;
+    font-weight: normal;
+}
+
+#workspaces button label {
+    min-width: 30px;
+}
+
+#workspaces button.focused,
+#workspaces button.active {
+    background-color: rgba(179, 255, 0, 0.5);
+    box-shadow: inset 0 0 0 4px #b3ff00;
+    color: #000000;
+    font-weight: normal;
+}
+
+#workspaces button.focused label,
+#workspaces button.active label {
+    color: #000000;
+}
+
+#workspaces button.visible {
+    color: #90a955;
+}
+
+#workspaces button.urgent {
+    background-color: #6a040f;
+    box-shadow: inset 0 0 0 1px #ff4d4d;
+    color: #f8f8f2;
+}
+
+#workspaces button:hover {
+    background-color: #ff00ff;
+    box-shadow: inset 0 0 0 4px #b3ff00;
+    color: #051405;
+}
+
+#mpris {
+    color: #d8e2dc;
+}
+
+#pulseaudio {
+    color: #90a955;
+}
+
+#pulseaudio.muted {
+    color: #4f772d;
+}
+
+#pulseaudio.warning,
+#backlight.warning {
+    color: #ffcc33;
+}
+
+#pulseaudio.critical,
+#backlight.critical {
+    color: #ff9900;
+}
+
+#custom-power-profile {
+    color: #d8e2dc;
+}
+
+#custom-power-profile.power-saver {
+    color: #90d957;
+}
+
+#custom-power-profile.performance {
+    color: #ff9900;
+}
+
+#battery {
+    color: #a3be8c;
+}
+
+/* Charging: the colour follows the charge level, steady (no animation).
+     up to 80%  yellow
+     81 to 99%  yellow-green
+     100%       green
+   The level classes (mid, high) come from "states" in config.jsonc. */
+#battery.charging {
+    color: #b3ff00;
+}
+
+#battery.charging.mid,
+#battery.charging.warning,
+#battery.charging.critical {
+    color: #ffcc33;
+}
+
+#battery.charging.high {
+    color: #d4f01e;
+}
+
+/* On the charger and full. */
+#battery.full,
+#battery.plugged,
+#battery.not-charging {
+    color: #b3ff00;
+}
+
+#battery.warning {
+    color: #ff9900;
+}
+
+#battery.critical:not(.charging) {
+    /* Steady warning colours; the bar has no animations. */
+    background-color: #6a040f;
+    color: #f8f8f2;
+}
+
+#clock {
+    color: #b3ff00;
+    font-weight: normal;
+}
+
+tooltip {
+    background: rgba(19, 42, 19, 0.95);
+    border: 1px solid #b3ff00;
+}
+
+tooltip label {
+    color: #b3ff00;
+}
+
+/* The first workspace button sits in the bar's rounded left corner. */
+#workspaces button:first-child {
+    border-radius: 3px 0 0 3px;
+}

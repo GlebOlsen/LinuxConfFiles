@@ -1,0 +1,25 @@
+#!/bin/sh
+# Width presets for the focused window in mango's scroller layout.
+#   mango-width cycle      next preset, wraps around   (Mod+R)
+#   mango-width wider      next larger preset          (Mod+plus)
+#   mango-width narrower   next smaller preset         (Mod+minus)
+# Leaves maximize (Mod+F) or fullscreen first, because mango ignores width
+# changes in those states. Steps by itself because mango's
+# switch_proportion_preset ignores "prev" and always steps forward.
+mode=${1:-cycle}
+set -- $(mmsg get focusing-client | jq -r '"\(.is_maximized) \(.is_fullscreen) \(.scroller_proportion)"')
+[ -n "$3" ] || exit 0
+[ "$1" = true ] && mmsg dispatch togglemaximizescreen
+[ "$2" = true ] && mmsg dispatch togglefullscreen
+
+new=$(sed -n 's/^scroller_proportion_preset=//p' "${XDG_CONFIG_HOME:-$HOME/.config}/mango/config.conf" |
+    awk -F, -v p="$3" -v mode="$mode" '{
+        for (i = 1; i <= NF; i++) {
+            if ($i > p + 0.01 && !up) up = $i
+            if ($i < p - 0.01) down = $i
+        }
+        if (mode == "narrower") print down ? down : $1
+        else if (mode == "wider") print up ? up : $NF
+        else print up ? up : $1
+    }')
+[ -n "$new" ] && mmsg dispatch "set_proportion,$new"

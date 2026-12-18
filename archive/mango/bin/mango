@@ -1,0 +1,12 @@
+#!/bin/sh
+# Starts the patched mango (no wallpaper copy in the overview cards, gradient
+# focus border via focus_gradient=)
+# while it matches the packaged version and can start; otherwise the packaged
+# one. Rebuild after a mango update: ~/.local/share/mango-patched/build.sh
+patched=$HOME/.local/libexec/mango-patched
+stock=/usr/bin/mango
+
+if [ -x "$patched" ] && v=$("$patched" -v 2>/dev/null) && [ "$v" = "$("$stock" -v 2>/dev/null)" ]; then
+    exec "$patched" "$@"
+fi
+exec "$stock" "$@"
