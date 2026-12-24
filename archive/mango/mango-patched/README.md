@@ -1,6 +1,6 @@
 # Patched mango
 
-mango 0.19.16 with two patches (`mango-0.19.16.patch`):
+mango 0.19.18 with two patches (`mango-0.19.18.patch`):
 
 - Overview cards carry no copy of the wallpaper.
 - `focus_gradient=` draws the focused border as a gradient.
@@ -16,10 +16,10 @@ mango 0.19.16 with two patches (`mango-0.19.16.patch`):
 ## Gradient
 
 ```ini
-focus_gradient=0x2fb344ff,0x1a8cffff,0x6a22c9ff,90
+focus_gradient=0xff0000ff,0xffff00ff,0x00ff00ff,0x0000ffff,0Xff00ffff,90
 ```
 
-2 to 4 colours, then the angle (CSS convention, 90 = left to right). In the
+2 to 5 colours, then the angle (CSS convention, 90 = left to right). In the
 overview the focused border stays solid `focus_color`.
 
 ## After a mango update

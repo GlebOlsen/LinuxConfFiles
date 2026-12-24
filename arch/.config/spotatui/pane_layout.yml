@@ -1,0 +1,15 @@
+# Pane layout. Not read from here: merge into ~/.local/state/spotatui/state.yml while spotatui is closed.
+playbar_height_rows: 5
+pane_layout:
+  axis: vertical
+  percent: 50
+  first: main
+  second:
+    axis: horizontal
+    percent: 57
+    first: cover_art
+    second:
+      axis: vertical
+      percent: 55
+      first: visualizer
+      second: lyrics

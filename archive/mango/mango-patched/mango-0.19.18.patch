@@ -1,0 +1,163 @@
+diff a/include/mango/config/parse.h b/include/mango/config/parse.h
+--- a/include/mango/config/parse.h	2026-12-16 05:27:43.000000000 +0100
++++ b/include/mango/config/parse.h	2026-12-16 23:34:47.750743979 +0100
+@@ -574,6 +574,10 @@
+ 	float dropcolor[4];
+ 	float splitcolor[4];
+ 	float focuscolor[4];
++	/* Patched: focus_gradient=color,color[,color[,color[,color]]],angle */
++	float focus_gradient_colors[5 * 4];
++	int32_t focus_gradient_count;
++	float focus_gradient_angle;
+ 	float maximizescreencolor[4];
+ 	float urgentcolor[4];
+ 	float scratchpadcolor[4];
+diff a/include/mango/manage/client.h b/include/mango/manage/client.h
+--- a/include/mango/manage/client.h	2026-12-16 05:27:43.000000000 +0100
++++ b/include/mango/manage/client.h	2026-12-16 23:34:47.785396715 +0100
+@@ -316,6 +316,7 @@
+ void client_notify_enter(struct wlr_surface *s, struct wlr_keyboard *kb);
+ void client_send_close(Client *c);
+ void client_set_border_color(Client *c, const float color[4]);
++void client_refresh_border_gradient(Client *c);
+ void client_set_state_colors(Client *c, const float border_color[4],
+ 							 const float dim_color[4]);
+ void client_set_scale(struct wlr_surface *s, float scale);
+diff a/src/animation/client.c b/src/animation/client.c
+--- a/src/animation/client.c	2026-12-16 05:27:43.000000000 +0100
++++ b/src/animation/client.c	2026-12-16 23:34:47.791016481 +0100
+@@ -885,6 +885,7 @@
+ 
+ 	wlr_scene_node_set_position(&c->scene_surface->node, c->bw, c->bw);
+ 	wlr_scene_rect_set_size(c->border, rect_width, rect_height);
++	client_refresh_border_gradient(c);
+ 	wlr_scene_node_set_position(&c->border->node, rect_x, rect_y);
+ 	wlr_scene_rect_set_corner_radii(c->border, current_corner_location);
+ 	wlr_scene_rect_set_clipped_region(c->border, clipped_region);
+diff a/src/config/option_defs.c b/src/config/option_defs.c
+--- a/src/config/option_defs.c	2026-12-16 05:27:43.000000000 +0100
++++ b/src/config/option_defs.c	2026-12-16 23:34:47.764888551 +0100
+@@ -1187,6 +1187,39 @@
+ 		} else {
+ 			convert_hex_to_rgba(config->focuscolor, color);
+ 		}
++	} else if (strcmp(key, "focus_gradient") == 0) {
++		/* Patched: 2 to 5 colours and an angle in degrees (CSS linear-gradient
++		 * convention: 90 = left to right), comma separated. */
++		char buf[128];
++		snprintf(buf, sizeof(buf), "%s", value);
++		int32_t count = 0;
++		float angle = 0.0f;
++		bool ok = true;
++		char *save = NULL;
++		for (char *tok = strtok_r(buf, ", ", &save); tok;
++			 tok = strtok_r(NULL, ", ", &save)) {
++			if (strncasecmp(tok, "0x", 2) == 0) {
++				int64_t color = parse_color(tok);
++				if (color == -1 || count >= (int32_t)LENGTH(config->focus_gradient_colors) / 4) {
++					ok = false;
++					break;
++				}
++				convert_hex_to_rgba(config->focus_gradient_colors + 4 * count,
++									color);
++				count++;
++			} else {
++				angle = strtof(tok, NULL);
++			}
++		}
++		if (!ok || count < 2) {
++			mango_error(false, WLR_ERROR,
++						"Invalid focus_gradient "
++						"format: \033[1m\033[31m%s\033[0m\n",
++						value);
++			return false;
++		}
++		config->focus_gradient_count = count;
++		config->focus_gradient_angle = angle;
+ 	} else if (strcmp(key, "maximized_screen_color") == 0) {
+ 		int64_t color = parse_color(value);
+ 		if (color == -1) {
+@@ -2862,6 +2895,8 @@
+ 	config.focuscolor[1] = 0x6b / 255.0f;
+ 	config.focuscolor[2] = 0x25 / 255.0f;
+ 	config.focuscolor[3] = 1.0f;
++	config.focus_gradient_count = 0;
++	config.focus_gradient_angle = 0.0f;
+ 	config.maximizescreencolor[0] = 0x89 / 255.0f;
+ 	config.maximizescreencolor[1] = 0xaa / 255.0f;
+ 	config.maximizescreencolor[2] = 0x61 / 255.0f;
+diff a/src/manage/client.c b/src/manage/client.c
+--- a/src/manage/client.c	2026-12-16 05:27:43.000000000 +0100
++++ b/src/manage/client.c	2026-12-16 23:34:47.778718954 +0100
+@@ -28,6 +28,7 @@
+ #include "mango/switcher/switcher.h"
+ #include "mango/workspace_overview/workspace_overview.h"
+ #include <fcntl.h>
++#include <math.h>
+ #include <scenefx/render/fx_renderer/fx_renderer.h>
+ #include <scenefx/types/fx/blur_data.h>
+ #include <scenefx/types/fx/clipped_region.h>
+@@ -392,7 +393,37 @@
+ 	if (c->surface.xdg && c->surface.xdg->toplevel)
+ 		wlr_xdg_toplevel_send_close(c->surface.xdg->toplevel);
+ }
++/* Patched: the focus colour is drawn as a gradient when focus_gradient is set.
++ * The range is in output pixels, so it follows the border size and scale. */
++static void client_apply_border_gradient(Client *c) {
++	float scale = c->mon && c->mon->wlr_output ? c->mon->wlr_output->scale : 1.0f;
++	struct fx_gradient gradient = {
++		.kind = FX_GRADIENT_LINEAR,
++		.angle = config.focus_gradient_angle,
++		.range = {0, 0, (int)lroundf(c->border->width * scale),
++				  (int)lroundf(c->border->height * scale)},
++		.origin = {0.5f, 0.5f},
++		.blend = true,
++		.colors_size = config.focus_gradient_count,
++		.colors = config.focus_gradient_colors,
++	};
++	wlr_scene_rect_set_gradient(c->border, gradient);
++}
++
++void client_refresh_border_gradient(Client *c) {
++	if (c->border && c->border->fill.type == FILL_GRADIENT)
++		client_apply_border_gradient(c);
++}
++
+ void client_set_border_color(Client *c, const float color[4]) {
++	if (config.focus_gradient_count >= 2 &&
++		fabsf(color[0] - config.focuscolor[0]) < 0.002f &&
++		fabsf(color[1] - config.focuscolor[1]) < 0.002f &&
++		fabsf(color[2] - config.focuscolor[2]) < 0.002f &&
++		fabsf(color[3] - config.focuscolor[3]) < 0.002f) {
++		client_apply_border_gradient(c);
++		return;
++	}
+ 	wlr_scene_rect_set_color(c->border, color);
+ }
+ 
+diff a/src/workspace_overview/layer.c b/src/workspace_overview/layer.c
+--- a/src/workspace_overview/layer.c	2026-12-16 05:27:43.000000000 +0100
++++ b/src/workspace_overview/layer.c	2026-12-16 23:34:47.743927526 +0100
+@@ -7,8 +7,8 @@
+ } wsov_layer_iter_data;
+ 
+ bool wsov_layer_has_preview(int layer_index) {
+-	return layer_index == ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND ||
+-		   layer_index == ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM;
++	/* Patched: no wallpaper (background layer) copy in the workspace cards. */
++	return layer_index == ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM;
+ }
+ 
+ struct wlr_scene_tree *wsov_layer_normal_parent(LayerSurface *layer) {
+diff a/src/workspace_overview/offscreen_texture.c b/src/workspace_overview/offscreen_texture.c
+--- a/src/workspace_overview/offscreen_texture.c	2026-12-16 05:27:43.000000000 +0100
++++ b/src/workspace_overview/offscreen_texture.c	2026-12-16 23:34:47.796987293 +0100
+@@ -201,7 +201,7 @@
+ 		return;
+ 	struct wsov_bar_rect *snapshot = &item->rects[item->rect_count++];
+ 	snapshot->box = (struct wlr_box){lx, ly, rect->width, rect->height};
+-	memcpy(snapshot->color, rect->color, sizeof(snapshot->color));
++	memcpy(snapshot->color, rect->fill.solid_color, sizeof(snapshot->color));
+ }
+ 
+ void wsov_capture_bar_buffer(struct wsov_bar_item *item,

@@ -12,10 +12,10 @@ window#waybar {
        can be see-through without the gradient showing behind it.
        Fill alpha: 0.8 -> raise towards 1 for less see-through. */
     background-color: transparent;
-    background-image: linear-gradient(to right, #2fb344, #1a8cff, #6a22c9),
-                      linear-gradient(to right, #2fb344, #1a8cff, #6a22c9),
-                      linear-gradient(#2fb344, #2fb344),
-                      linear-gradient(#6a22c9, #6a22c9),
+    background-image: linear-gradient(to right, #ff0000, #ffff00, #00ff00, #0000ff, #ff00ff),
+                      linear-gradient(to right, #ff0000, #ffff00, #00ff00, #0000ff, #ff00ff),
+                      linear-gradient(#ff0000, #ff0000),
+                      linear-gradient(#ff00ff, #ff00ff),
                       linear-gradient(rgba(5, 20, 5, 0.8), rgba(5, 20, 5, 0.8));
     background-size: 100% 4px, 100% 4px, 4px 100%, 4px 100%, auto;
     background-position: top, bottom, left, right, center;
@@ -54,13 +54,15 @@ window#waybar {
 }
 
 #workspaces button {
+    border-radius: 6px;
     min-width: 30px;
     min-height: 22px;
     padding: 0;
     margin: 0 1px;
-    background-color: transparent;
-    color: #4f772d;
-    box-shadow: inset 0 0 0 1px transparent;
+    background: transparent;
+    color: #a9ff60;
+    text-shadow: none;
+    box-shadow: none;
     font-weight: normal;
 }
 
@@ -68,12 +70,15 @@ window#waybar {
     min-width: 30px;
 }
 
+#workspaces button:hover {
+    background-color: #ff00ff;
+    color: #000000;
+}
+
 #workspaces button.focused,
 #workspaces button.active {
-    background-color: rgba(179, 255, 0, 0.5);
-    box-shadow: inset 0 0 0 4px #b3ff00;
+    background-color: #b3ff00;
     color: #000000;
-    font-weight: normal;
 }
 
 #workspaces button.focused label,
@@ -81,20 +86,13 @@ window#waybar {
     color: #000000;
 }
 
-#workspaces button.visible {
-    color: #90a955;
-}
-
 #workspaces button.urgent {
     background-color: #6a040f;
     box-shadow: inset 0 0 0 1px #ff4d4d;
-    color: #f8f8f2;
 }
 
-#workspaces button:hover {
-    background-color: #ff00ff;
-    box-shadow: inset 0 0 0 4px #b3ff00;
-    color: #051405;
+#workspaces button.urgent label {
+    color: #f8f8f2;
 }
 
 #mpris {
@@ -187,5 +185,5 @@ tooltip label {
 
 /* The first workspace button sits in the bar's rounded left corner. */
 #workspaces button:first-child {
-    border-radius: 3px 0 0 3px;
+    margin-left: 0;
 }

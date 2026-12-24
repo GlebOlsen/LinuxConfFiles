@@ -5,7 +5,7 @@
 #
 # Patches (mango-<version>.patch next to this script):
 #   - no wallpaper copy in the workspace overview cards
-#   - focus_gradient=colour,colour[,colour[,colour]],angle  (gradient focus border)
+#   - focus_gradient=colour,colour[,colour[,colour[,colour]]],angle  (gradient focus border)
 # The gradient needs scenefx newer than the released 0.5, so scenefx is built
 # from the pinned commit below and linked in statically.
 set -e
