@@ -1,0 +1,77 @@
+# canopnr reads this file each time a window opens.
+# Sizes are logical pixels except for font-size (points) and opacity (%).
+font = Cartograph CF
+font-size = 16
+search-height = 32
+row-height = 36
+rows = 15
+image-size = 252
+image-rows = 4
+
+# Stdin menus use apps-width.
+apps-width = 810
+commands-width = 900
+clipboard-width = 1320
+images-width = 960
+
+border-width = 4
+# Two to five colours from left to right, or off for a solid accent border.
+border-gradient = #ff0000, #ffff00, #00ff00, #0000ff, #ff00ff
+radius = 7
+opacity = 85
+background = #051405
+foreground = #a3be8c
+accent = #b3ff00
+muted = #92aa7f
+query = #ecf39e
+separator = #35482a
+
+# Anchor at center, top, bottom, left, right or a corner such as top-right.
+# Positive offsets move inward from edges, right/down from center.
+anchor = center
+x-offset = 0
+y-offset = 0
+
+# Set icons to off for text-only lists. Override each mode with on/off.
+icons = on
+apps-icons = inherit
+commands-icons = inherit
+clipboard-icons = inherit
+# The image view keeps its thumbnails independently.
+images-icons = on
+
+selection-radius = 4
+margin-x = 20
+margin-y = 14
+padding = 8
+icon-gap = 16
+separator-width = 1
+
+# In-window shortcuts. Uncomment a line to replace its defaults.
+# Use Ctrl, Alt, Shift or Super with XKB key names. Use none to disable.
+# The last assignment wins when two actions use the same shortcut.
+# Delete edits the query or deletes a history item when the query is empty.
+# Delete-item deletes the selected history item even while filtering.
+# bind-cancel = Escape
+# bind-accept = Enter, KP_Enter
+# bind-run = Shift+Enter, Shift+KP_Enter
+# bind-complete = Tab
+# bind-up = Up, Ctrl+P
+# bind-down = Down, Ctrl+N
+# bind-page-up = PgUp
+# bind-page-down = PgDn
+# bind-first = Ctrl+Home
+# bind-last = Ctrl+End
+# bind-home = Home
+# bind-end = End
+# bind-left = Left
+# bind-right = Right
+# bind-word-left = Ctrl+Left
+# bind-word-right = Ctrl+Right
+# bind-backspace = BackSpace
+# bind-delete = Delete
+# bind-delete-word = Ctrl+BackSpace, Ctrl+W
+# bind-clear = Ctrl+U
+# bind-paste = Ctrl+V
+# bind-toggle-images = Alt+I
+# bind-delete-item = Alt+D

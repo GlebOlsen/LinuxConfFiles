@@ -407,12 +407,12 @@ binds {
 
     // Suggested binds for running programs: terminal, app launcher, screen locker.
     Mod+Return hotkey-overlay-title="Open a Terminal: foot" { spawn "foot"; }
-    Mod+D hotkey-overlay-title="Run an Application" { spawn "/home/div/.cargo/bin/picker" "apps"; }
-    Mod+Alt+V hotkey-overlay-title="Clipboard history" { spawn "/home/div/.cargo/bin/picker" "clipboard"; }
-    Mod+Alt+I hotkey-overlay-title="Clipboard images" { spawn "/home/div/.cargo/bin/picker" "images"; }
+    Mod+D hotkey-overlay-title="Run an Application" { spawn "/home/div/.cargo/bin/canopnr" "apps"; }
+    Mod+Alt+V hotkey-overlay-title="Clipboard history" { spawn "/home/div/.cargo/bin/canopnr" "clipboard"; }
+    Mod+Alt+I hotkey-overlay-title="Clipboard images" { spawn "/home/div/.cargo/bin/canopnr" "images"; }
     // Click a pixel; its hex value is copied to the clipboard. Escape cancels.
     Mod+Alt+C hotkey-overlay-title="Pick a Colour: niri" { spawn-sh "c=$(niri msg pick-color | awk '/^Hex:/ {print $2}'); [ -n \"$c\" ] && wl-copy \"$c\" && notify-send 'Colour copied' \"$c\""; }
-    Mod+Shift+D hotkey-overlay-title="Run a Command" { spawn "/home/div/.cargo/bin/picker" "commands"; }
+    Mod+Shift+D hotkey-overlay-title="Run a Command" { spawn "/home/div/.cargo/bin/canopnr" "commands"; }
     // Same key as in the i3 config.
     Mod+P hotkey-overlay-title="Lock the Screen: swaylock" { spawn "swaylock"; }
 
